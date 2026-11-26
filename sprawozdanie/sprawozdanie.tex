@@ -1,0 +1,143 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[polish]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+
+\geometry{margin=2.5cm}
+
+\title{\textbf{Metody Numeryczne -- Projekt 1} \\
+\large Obliczanie całek podwójnych na prostokącie złożonymi kwadraturami Simpsona}
+\author{Kamil Porębski \\ Indeks: 344888 \\ Kierunek: Inżynieria i Analiza Danych (MiNI PW)}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Opis matematyczny metody}
+
+W projekcie chodzi o przybliżone obliczenie całki podwójnej funkcji $f: D \to \mathbb{R}$ na prostokącie $D = [a, b] \times [c, d]$:
+\begin{equation}
+    I(f) = \iint_{D} f(x, y)\,dx\,dy = \int_{c}^{d} \left( \int_{a}^{b} f(x, y)\,dx \right) dy.
+\end{equation}
+
+\subsection{Złożona kwadratura Simpsona w 1D}
+Dzielimy przedział $[a, b]$ na $2n$ równych podprzedziałów ($n \in \mathbb{N}_+$), co daje krok $h_x = \frac{b-a}{2n}$ oraz węzły $x_i = a + i h_x$ dla $i = 0, 1, \dots, 2n$. Dla funkcji jednej zmiennej $g(x)$ stosujemy wzór:
+\begin{equation}
+    S_1(g) = \sum_{i=0}^{2n} A_i g(x_i) = \frac{h_x}{3} \left[ g(x_0) + 4 \sum_{i=1}^{n} g(x_{2i-1}) + 2 \sum_{i=1}^{n-1} g(x_{2i}) + g(x_{2n}) \right].
+\end{equation}
+Wektor wag ma postać $A = \frac{h_x}{3} [1, 4, 2, 4, \dots, 2, 4, 1]^T$.
+
+Tak samo postępujemy dla przedziału $[c, d]$. Dzielimy go na $2m$ części o kroku $h_y = \frac{d-c}{2m}$, dostając węzły $y_j = c + j h_y$ ($j = 0, \dots, 2m$) oraz wektor wag $B$.
+
+\subsection{Rozszerzenie na 2D i błąd metody}
+Kwadraturę 2D dostajemy przez złożenie obu wzorów -- najpierw całkujemy po $x$, a potem po $y$:
+\begin{equation}
+    S(f) = \sum_{j=0}^{2m} \sum_{i=0}^{2n} B_j A_i f(x_i, y_j) = B^T F A.
+\end{equation}
+Macierz $F \in \mathbb{R}^{(2m+1) \times (2n+1)}$ przechowuje wartości funkcji w węzłach siatki ($F_{j,i} = f(x_i, y_j)$).
+
+Jeżeli funkcja $f$ należy do klasy $C^4(D)$, błąd kwadratury 1D jest rzędu $O(h^4)$. Ponieważ wszystkie wagi są dodatnie i sumują się do długości przedziałów ($\sum A_i = b-a$, $\sum B_j = d-c$), z twierdzenia o błędzie kwadratury produktowej wynika oszacowanie:
+\begin{equation}
+    |I(f) - S(f)| \le (d-c)\delta_1 + (b-a)\delta_2 = O(h_x^4 + h_y^4),
+\end{equation}
+gdzie $\delta_1$ i $\delta_2$ to maksymalne błędy w 1D. Kwadratura daje dokładny wynik dla wielomianów stopnia co najwyżej 3 względem każdej zmiennej.
+
+\section{Opis programu i implementacji}
+
+Program napisałem w MATLAB-ie bez obliczeń symbolicznych. W sumie kod składa się z pięciu plików:
+\begin{itemize}
+    \item \texttt{simpson\_weights(a, b, n)} -- wyznacza wektor węzłów \texttt{x} i wektor wag \texttt{w} dla 1D.
+    \item \texttt{simpson2d(f, a, b, c, d, n, m)} -- główna funkcja licząca całkę \texttt{I}. Przyjmuje uchwyt \texttt{f}, granice prostokąta oraz parametry \texttt{n, m}.
+    \item \texttt{simpson2d\_loop(f, a, b, c, d, n, m)} -- wersja na podwójnej pętli \texttt{for}, używana tylko do testów czasu.
+    \item \texttt{test\_program.m} oraz \texttt{test\_numeric.m} -- skrypty do testów poprawności, pomiarów czasu i zapisu wykresów.
+\end{itemize}
+
+W funkcji \texttt{simpson2d} celowo nie tworzę w pamięci pełnej macierzy wag $C = B A^T$, bo przy dużych siatkach zajmowałoby to niepotrzebnie dużo pamięci, tylko liczę wynik bezpośrednio mnożeniem \texttt{wy.' * F * wx}, co jest bardzo szybkie dzięki wektoryzacji w MATLAB-ie. Dodałem też zabezpieczenie dla funkcji stałych (np. \texttt{@(x,y) 5}), bo jeśli funkcja zwraca pojedynczy skalar zamiast macierzy, to bez rozszerzenia go do wymiarów siatki pojawiłby się błąd.
+
+\section{Wyniki testów numerycznych}
+
+Do sprawdzenia metody wybrałem 6 różnych funkcji:
+\begin{enumerate}
+    \item Funkcja gładka: $f_1(x,y) = \sin(x)\cos(y)$ na $[0,\pi] \times [0,\pi/2]$ (wartość dokładna: $2$).
+    \item Wielomian: $f_2(x,y) = x^8 + y^{10}$ na $[0,1]^2$ (wartość dokładna: $20/99$).
+    \item Funkcja oscylująca: $f_3(x,y) = \sin(15x)\cos(15y)$ na $[0,1]^2$.
+    \item Funkcja Rungego 2D: $f_4(x,y) = \frac{1}{1 + 25(x^2+y^2)}$ na $[-1,1]^2$ (wartość referencyjna z \texttt{integral2}).
+    \item Funkcja niegładka: $f_5(x,y) = |x-y|$ na $[0,1]^2$ (wartość dokładna: $1/3$).
+    \item Funkcja z osobliwością pochodnej w $(0,0)$: $f_6(x,y) = \sqrt{x^2+y^2}$ na $[0,1]^2$.
+\end{enumerate}
+
+Do oceny dokładności użyłem błędu bezwzględnego $E_{\text{abs}} = |I - S(f)|$, błędu względnego $E_{\text{rel}} = E_{\text{abs}} / |I|$ oraz empirycznego rzędu zbieżności $p = \log_2 \left( \frac{E_{\text{abs}}(n/2)}{E_{\text{abs}}(n)} \right)$.
+
+\begin{table}[H]
+    \centering
+    \caption{Błędy i empiryczny rząd zbieżności dla $n = m = 64$.}
+    \label{tab:zbieznosc}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Przypadek testowy} & \textbf{Błąd bezwzględny} & \textbf{Błąd względny} & \textbf{Rząd zbieżności $p$} \\
+        \midrule
+        1. $\sin(x)\cos(y)$ & 4.2843e-09 & 2.1421e-09 & 4.0003 \\
+        2. $x^8 + y^{10}$ & 2.1849e-08 & 1.0815e-07 & 3.9989 \\
+        3. $\sin(15x)\cos(15y)$ & 1.0675e-08 & 2.0989e-06 & 4.0071 \\
+        4. Funkcja Rungego 2D & 8.4865e-10 & 1.9456e-09 & 4.0163 \\
+        5. $|x - y|$ & 1.3563e-05 & 4.0690e-05 & 2.0000 \\
+        6. $\sqrt{x^2 + y^2}$ & 1.4189e-08 & 1.8543e-08 & 2.9985 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{wykresy/wykres_zbieznosc.png}
+    \caption{Błąd bezwzględny w funkcji $n=m$ (skala log-log). Lewy wykres pokazuje funkcje klasy $C^4$, a prawy funkcje niegładkie.}
+    \label{fig:zbieznosc}
+\end{figure}
+
+\subsection{Porównanie czasu wykonania}
+
+Sprawdziłem też, jak bardzo wektoryzacja przyspiesza obliczenia. Porównałem funkcję \texttt{simpson2d} z wersją na pętlach \texttt{simpson2d\_loop}, mierząc czas za pomocą \texttt{timeit} dla funkcji $f_1(x,y) = \sin(x)\cos(y)$.
+
+\begin{table}[H]
+    \centering
+    \caption{Czasy wykonania dla wersji zwektoryzowanej i wersji z pętlami.}
+    \label{tab:czas}
+    \begin{tabular}{cccc}
+        \toprule
+        \textbf{$n = m$} & \textbf{Wektoryzacja [s]} & \textbf{Pętle \texttt{for} [s]} & \textbf{Przyspieszenie} \\
+        \midrule
+        50   & 0.00011218 & 0.00032892 & 2.93x \\
+        100  & 0.00013278 & 0.00121950 & 9.18x \\
+        200  & 0.00031803 & 0.00476570 & 14.99x \\
+        300  & 0.00061477 & 0.01043200 & 16.97x \\
+        400  & 0.00117050 & 0.01804000 & 15.41x \\
+        500  & 0.00185120 & 0.02931900 & 15.84x \\
+        1000 & 0.00654630 & 0.11796000 & 18.02x \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{wykresy/wykres_czas.png}
+    \caption{Czas wykonania obliczeń w funkcji rozmiaru siatki.}
+    \label{fig:czas}
+\end{figure}
+
+\section{Wnioski}
+
+\begin{itemize}
+    \item Dla funkcji klasy $C^4(D)$ (przypadki 1--4) wyniki w pełni zgadzają się z teorią. Tabela 1 i wykres 1 pokazują rząd zbieżności $p \approx 4$ oraz spadek błędu jak $O(h^4)$.
+    \item Funkcje oscylujące oraz te z ostrym maksimum (przypadki 3 i 4) wymagają gęstszej siatki, ponieważ jeśli na początku weźmiemy zbyt małe $n$, to siatka nie wyłapuje poprawnie kształtu funkcji i błąd jest bardzo duży, a zbieżność rzędu $O(h^4)$ pojawia się dopiero po odpowiednim zagęszczeniu węzłów.
+    \item Brak gładkości wyraźnie psuje zbieżność. Dla $|x-y|$ rząd spada do $2$, a dla $\sqrt{x^2+y^2}$ do około $3$. Jeśli zależy nam na wysokiej dokładności w takich przypadkach, lepiej podzielić obszar wzdłuż linii nieciągłości albo użyć kwadratur adaptacyjnych.
+    \item Wektoryzacja daje bardzo duży zysk czasowy. Mnożenie \texttt{wy.' * F * wx} działa od 2.93 do 18.02 razy szybciej niż podwójna pętla.
+\end{itemize}
+
+\end{document}
